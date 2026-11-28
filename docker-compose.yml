@@ -1,5 +1,19 @@
 name: taskmanager
 
+# shared settings for the three api replicas
+x-api: &api
+  build: ./backend
+  image: taskmanager-api:dev
+  restart: unless-stopped
+  environment:
+    DB_HOST: db
+    DB_USER: ${POSTGRES_USER}
+    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    DB_NAME: ${POSTGRES_DB}
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   db:
     image: postgres:17-alpine
@@ -12,24 +26,22 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
-  
-  api:
-    build: ./backend
-    image: taskmanager-api:dev
-    restart: unless-stopped
-    environment:
-      DB_HOST: db
-      DB_USER: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
-      SERVER_NAME: api
-    depends_on:
-      db:
-        condition: service_healthy
+
+  api-1:
+    <<: *api
+    hostname: api-1
+
+  api-2:
+    <<: *api
+    hostname: api-2
+
+  api-3:
+    <<: *api
+    hostname: api-3
 
   web:
     build: ./frontend
@@ -38,7 +50,11 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      api:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+      api-3:
         condition: service_healthy
 
 volumes:
