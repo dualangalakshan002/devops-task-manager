@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# a new push to the same branch cancels the old run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend lint and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  images:
+    name: Build, scan and smoke test
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check nginx config
+        run: |
+          docker run --rm \
+            -v "$PWD/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginxinc/nginx-unprivileged:stable-alpine nginx -t
+
+      - name: Build images
+        run: |
+          cp .env.example .env
+          docker compose build --pull
+
+      - name: Scan api image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: taskmanager-api:dev
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Scan web image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: taskmanager-web:dev
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Start the stack
+        run: docker compose up -d --wait
+
+      - name: Smoke test
+        run: |
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS -X POST http://localhost:8080/api/tasks \
+            -H "Content-Type: application/json" -d '{"title":"CI smoke test"}'
+
+          # six requests should reach all three api replicas
+          backends=$(for i in 1 2 3 4 5 6; do curl -fsS http://localhost:8080/api/health; echo; done \
+            | grep -o 'api-[123]' | sort -u | wc -l)
+          echo "Requests reached $backends api replicas"
+          test "$backends" -eq 3
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
