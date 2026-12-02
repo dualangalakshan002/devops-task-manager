@@ -34,7 +34,7 @@ router.post('/', async (req, res) => {
     'INSERT INTO tasks (title) VALUES ($1) RETURNING *',
     [title.trim()]
   );
-  res.status(201).json(result.rows[0]);
+  res.status(200).json(result.rows[0]);
 });
 
 router.put('/:id', async (req, res) => {
