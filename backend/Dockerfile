@@ -9,7 +9,10 @@ FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
-#npm and yarn are not needed to run the app, removing them means fewer CVEs
+# pick up security fixes that are newer than the base image
+RUN apk upgrade --no-cache
+
+# npm and yarn are not needed to run the app, removing them means fewer CVEs
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
   /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
