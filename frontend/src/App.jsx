@@ -64,6 +64,13 @@ function App() {
 
   const doneCount = tasks.filter((task) => task.completed).length;
 
+  const openCount = tasks.length - doneCount;
+
+  // show the number of open tasks in the browser tab
+  useEffect(() => {
+    document.title = `(${openCount}) Task Manager`;
+  }, [openCount]);
+
   return (
     <main className="container">
       <header>
