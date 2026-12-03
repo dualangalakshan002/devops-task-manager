@@ -9,3 +9,8 @@ output "public_ip" {
 output "public_dns" {
   value = aws_instance.server.public_dns
 }
+
+output "github_deploy_role_arn" {
+  value     = aws_iam_role.github_deploy.arn
+  sensitive = true
+}
