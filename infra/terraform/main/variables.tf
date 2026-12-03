@@ -11,7 +11,7 @@ variable "instance_type" {
 }
 
 variable "github_repo" {
-  description = "GitHub repository allowed to deploy, in owner/name form"
+  description = "GitHub repository in the OIDC subject format owner@owner_id/repo@repo_id"
   type        = string
-  default     = "dualangalakshan002/devops-task-manager"
+  default     = "dualangalakshan002@140315525/devops-task-manager@1461359050"
 }
