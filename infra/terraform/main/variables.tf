@@ -9,3 +9,9 @@ variable "instance_type" {
   type        = string
   default     = "t3.small"
 }
+
+variable "github_repo" {
+  description = "GitHub repository allowed to deploy, in owner/name form"
+  type        = string
+  default     = "dualangalakshan002/devops-task-manager"
+}
