@@ -8,6 +8,7 @@ RUN npm run build
 
 # stage 2: serve the files with nginx, running as a non-root user
 FROM nginxinc/nginx-unprivileged:mainline-alpine
+LABEL org.opencontainers.image.source="https://github.com/dualangalakshan002/devops-task-manager"
 
 # pick up security fixes that are newer than the base image
 USER root
