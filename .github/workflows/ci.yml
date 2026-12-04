@@ -70,6 +70,9 @@ jobs:
             nginxinc/nginx-unprivileged:mainline-alpine nginx -t
 
       - name: Build images
+        env:
+          # GHCR rejects the attestation manifest that BuildKit adds by default on Docker 29
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 1        
         run: |
           cp .env.example .env
           docker compose build --pull
