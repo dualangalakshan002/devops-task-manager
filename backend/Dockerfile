@@ -6,6 +6,7 @@ RUN npm ci --omit=dev
 
 # stage 2: small runtime image
 FROM node:22-alpine
+LABEL org.opencontainers.image.source="https://github.com/dualangalakshan002/devops-task-manager"
 ENV NODE_ENV=production
 WORKDIR /app
 
