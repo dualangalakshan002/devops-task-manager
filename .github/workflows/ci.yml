@@ -12,7 +12,7 @@ permissions:
 # a new push to the same branch cancels the old run
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -57,6 +57,9 @@ jobs:
     name: Build, scan and smoke test
     needs: [backend, frontend]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v6
 
@@ -67,6 +70,9 @@ jobs:
             nginxinc/nginx-unprivileged:mainline-alpine nginx -t
 
       - name: Build images
+        env:
+          # GHCR rejects the attestation manifest that BuildKit adds by default on Docker 29
+          BUILDX_NO_DEFAULT_ATTESTATIONS: 1        
         run: |
           cp .env.example .env
           docker compose build --pull
@@ -97,10 +103,31 @@ jobs:
             -H "Content-Type: application/json" -d '{"title":"CI smoke test"}'
 
           # six requests should reach all three api replicas
-          backends=$(for i in 1 2 3 4 5 6; do curl -fsS http://localhost:8080/api/health; echo; done \
+          backends=$(for _ in 1 2 3 4 5 6; do curl -fsS http://localhost:8080/api/health; echo; done \
             | grep -o 'api-[123]' | sort -u | wc -l)
           echo "Requests reached $backends api replicas"
           test "$backends" -eq 3
+          
+      # only images that passed every check above are pushed, and only from main
+      - name: Push images to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$OWNER" --password-stdin
+          tag="${RUN_NUMBER}-${GITHUB_SHA::7}"
+
+          for app in api web; do
+            image="ghcr.io/$OWNER/taskmanager-$app"
+            docker tag "taskmanager-$app:dev" "$image:$tag"
+            docker tag "taskmanager-$app:dev" "$image:latest"
+            docker push "$image:$tag"
+            docker push "$image:latest"
+          done
+
+          echo "Pushed image tag: \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show logs if something failed
         if: failure()
