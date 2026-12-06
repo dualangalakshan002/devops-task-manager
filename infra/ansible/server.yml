@@ -46,3 +46,25 @@
         path: /opt/taskmanager
         state: directory
         mode: "0750"
+
+    - name: Copy the compose file, database script and deploy script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../{{ item.src }}"
+        dest: "/opt/taskmanager/{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: docker-compose.prod.yml, dest: docker-compose.prod.yml, mode: "0640" }
+        - { src: db/init.sql, dest: init.sql, mode: "0644" }
+        - { src: scripts/deploy.sh, dest: deploy.sh, mode: "0750" }
+
+    # force: false keeps the file after the first run, so the password never changes
+    - name: Create the env file with a random database password
+      ansible.builtin.copy:
+        dest: /opt/taskmanager/.env
+        content: |
+          POSTGRES_USER=taskuser
+          POSTGRES_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}
+          POSTGRES_DB=taskdb
+        force: false
+        mode: "0600"
+      no_log: true

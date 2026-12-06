@@ -1,0 +1,59 @@
+name: taskmanager
+
+# the server runs the images that CI pushed to GHCR, IMAGE_TAG picks the version
+x-api: &api
+  image: ghcr.io/dualangalakshan002/taskmanager-api:${IMAGE_TAG:?set IMAGE_TAG}
+  restart: unless-stopped
+  environment:
+    DB_HOST: db
+    DB_USER: ${POSTGRES_USER}
+    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    DB_NAME: ${POSTGRES_DB}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-1:
+    <<: *api
+    hostname: api-1
+
+  api-2:
+    <<: *api
+    hostname: api-2
+
+  api-3:
+    <<: *api
+    hostname: api-3
+
+  web:
+    image: ghcr.io/dualangalakshan002/taskmanager-web:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    depends_on:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+      api-3:
+        condition: service_healthy
+
+volumes:
+  pgdata:
