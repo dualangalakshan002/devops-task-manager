@@ -1,0 +1,64 @@
+name: Deploy
+
+# runs after CI finishes on main, CI is the job that pushed the images
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+# never run two deploys at the same time
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.server.outputs.url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Log in to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      # same tag format that CI used when it pushed the images
+      - name: Work out the image tag
+        id: tag
+        env:
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: echo "tag=${RUN_NUMBER}-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy through SSM
+        run: bash scripts/ssm-deploy.sh "${{ steps.tag.outputs.tag }}"
+
+      - name: Find the server address
+        id: server
+        run: |
+          ip=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=taskmanager-server" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+          echo "url=http://$ip" >> "$GITHUB_OUTPUT"
+
+      - name: Check the app from the internet
+        env:
+          IP: ${{ steps.server.outputs.ip }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 "http://$IP/api/health"
+          echo
+          echo "Deployed \`${{ steps.tag.outputs.tag }}\` to http://$IP" >> "$GITHUB_STEP_SUMMARY"
