@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ steps.server.outputs.url }}
+      url: https://${{ vars.DOMAIN }}
     steps:
       - uses: actions/checkout@v6
 
@@ -60,23 +60,16 @@ jobs:
 
       - name: Deploy the old tag through SSM
         env:
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DOMAIN: ${{ vars.DOMAIN }}
           TAG: ${{ inputs.image_tag }}
-        run: bash scripts/ssm-deploy.sh "$TAG"
-
-      - name: Find the server address
-        id: server
-        run: |
-          ip=$(aws ec2 describe-instances \
-            --filters "Name=tag:Name,Values=taskmanager-server" "Name=instance-state-name,Values=running" \
-            --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
-          echo "ip=$ip" >> "$GITHUB_OUTPUT"
-          echo "url=http://$ip" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ssm-deploy.sh "$TAG" "$DOMAIN"
 
       - name: Check the app from the internet
         env:
-          IP: ${{ steps.server.outputs.ip }}
+          DOMAIN: ${{ vars.DOMAIN }}
           TAG: ${{ inputs.image_tag }}
         run: |
-          curl -fsS --retry 5 --retry-delay 5 "http://$IP/api/health"
+          curl -fsS --retry 5 --retry-delay 5 "https://$DOMAIN/api/health"
           echo
-          echo "Rolled back to \`$TAG\` on http://$IP" >> "$GITHUB_STEP_SUMMARY"
+          echo "Rolled back to \`$TAG\` on https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"

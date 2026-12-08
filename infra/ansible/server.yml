@@ -56,6 +56,8 @@
         - { src: docker-compose.prod.yml, dest: docker-compose.prod.yml, mode: "0640" }
         - { src: db/init.sql, dest: init.sql, mode: "0644" }
         - { src: scripts/deploy.sh, dest: deploy.sh, mode: "0750" }
+        - { src: scripts/renew-cert.sh, dest: renew-cert.sh, mode: "0750" }
+        - { src: frontend/nginx/https.conf, dest: nginx-https.conf, mode: "0644" }
 
     # force: false keeps the file after the first run, so the password never changes
     - name: Create the env file with a random database password
@@ -68,3 +70,11 @@
         force: false
         mode: "0600"
       no_log: true
+   
+    # deploy.sh gets the first certificate, this keeps it renewed on a server that runs for months
+    - name: Renew the HTTPS certificate every day
+      ansible.builtin.cron:
+        name: renew https certificate
+        minute: "17"
+        hour: "3"
+        job: "[ -f /opt/taskmanager/domain ] && /opt/taskmanager/renew-cert.sh >> /var/log/renew-cert.log 2>&1"

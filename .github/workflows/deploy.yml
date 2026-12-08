@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ steps.server.outputs.url }}
+      url: https://${{ vars.DOMAIN }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,21 +44,19 @@ jobs:
         run: echo "tag=${RUN_NUMBER}-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy through SSM
-        run: bash scripts/ssm-deploy.sh "${{ steps.tag.outputs.tag }}"
-
-      - name: Find the server address
-        id: server
-        run: |
-          ip=$(aws ec2 describe-instances \
-            --filters "Name=tag:Name,Values=taskmanager-server" "Name=instance-state-name,Values=running" \
-            --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
-          echo "ip=$ip" >> "$GITHUB_OUTPUT"
-          echo "url=http://$ip" >> "$GITHUB_OUTPUT"
+        env:
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: bash scripts/ssm-deploy.sh "$TAG" "$DOMAIN"
 
       - name: Check the app from the internet
         env:
-          IP: ${{ steps.server.outputs.ip }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          curl -fsS --retry 5 --retry-delay 5 "http://$IP/api/health"
+          curl -fsS --retry 5 --retry-delay 5 "https://$DOMAIN/api/health"
           echo
-          echo "Deployed \`${{ steps.tag.outputs.tag }}\` to http://$IP" >> "$GITHUB_STEP_SUMMARY"
+          # plain HTTP should send people to HTTPS
+          curl -sI "http://$DOMAIN/" | grep -i "^location: https://"
+          echo "Deployed \`$TAG\` to https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"
