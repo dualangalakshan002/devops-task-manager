@@ -63,12 +63,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Check nginx config
-        run: |
-          docker run --rm \
-            -v "$PWD/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
-            nginxinc/nginx-unprivileged:mainline-alpine nginx -t
-
       - name: Build images
         env:
           # GHCR rejects the attestation manifest that BuildKit adds by default on Docker 29
@@ -76,6 +70,9 @@ jobs:
         run: |
           cp .env.example .env
           docker compose build --pull
+          
+      - name: Check nginx config
+        run: docker run --rm taskmanager-web:dev nginx -t      
 
       - name: Scan api image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
