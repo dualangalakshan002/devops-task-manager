@@ -1,0 +1,9 @@
+apiVersion: 1
+
+# load every dashboard JSON file from this folder when grafana starts
+providers:
+  - name: task-manager
+    folder: Task Manager
+    type: file
+    options:
+      path: /etc/grafana/dashboards
