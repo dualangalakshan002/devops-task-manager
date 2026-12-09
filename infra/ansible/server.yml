@@ -102,7 +102,24 @@
         force: false
         mode: "0600"
       no_log: true
-   
+      
+    - name: Copy the Prometheus and Grafana config
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../monitoring/"
+        dest: /opt/taskmanager/monitoring/
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Create the Grafana admin password, only the first time
+      ansible.builtin.copy:
+        dest: /opt/taskmanager/grafana.env
+        content: |
+          GF_SECURITY_ADMIN_USER=admin
+          GF_SECURITY_ADMIN_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}
+        force: false
+        mode: "0600"
+      no_log: true
+
     # deploy.sh gets the first certificate, this keeps it renewed on a server that runs for months
     - name: Renew the HTTPS certificate every day
       ansible.builtin.cron:

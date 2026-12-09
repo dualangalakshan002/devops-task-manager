@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # CPU, memory, disk and network of the EC2 server
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # requests and connections from nginx stub_status
+  - job_name: nginx
+    static_configs:
+      - targets: ["nginx-exporter:9113"]

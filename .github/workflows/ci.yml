@@ -63,6 +63,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Check monitoring config
+        run: |
+          docker run --rm -v "$PWD/monitoring:/monitoring:ro" --entrypoint promtool \
+            prom/prometheus:v3.13.5 check config /monitoring/prometheus.yml
+          python3 -m json.tool monitoring/grafana/dashboards/task-manager.json > /dev/null
+
       - name: Build images
         env:
           # GHCR rejects the attestation manifest that BuildKit adds by default on Docker 29
