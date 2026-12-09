@@ -13,6 +13,38 @@
         state: present
         update_cache: true
         cache_valid_time: 3600
+        # t3.small has 2 GB of RAM, swap gives the app and monitoring room when memory gets tight
+    - name: Check which swap is active
+      ansible.builtin.command: swapon --show=NAME --noheadings
+      register: active_swap
+      changed_when: false
+
+    - name: Create a 1 GB swap file
+      ansible.builtin.command:
+        cmd: fallocate -l 1G /swapfile
+        creates: /swapfile
+
+    - name: Make the swap file readable only by root
+      ansible.builtin.file:
+        path: /swapfile
+        mode: "0600"
+
+    - name: Turn the swap file on
+      ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
+      when: "'/swapfile' not in active_swap.stdout"
+      changed_when: true
+
+    - name: Keep the swap file on after a reboot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: /swapfile none swap sw 0 0
+
+    - name: Only use swap when memory is really low
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-swappiness.conf
+        content: "vm.swappiness=10\n"
+        mode: "0644"
+      notify: Apply sysctl settings
 
     - name: Add the Docker apt repository
       ansible.builtin.deb822_repository:
@@ -78,3 +110,8 @@
         minute: "17"
         hour: "3"
         job: "[ -f /opt/taskmanager/domain ] && /opt/taskmanager/renew-cert.sh >> /var/log/renew-cert.log 2>&1"
+  
+  handlers:
+    - name: Apply sysctl settings
+      ansible.builtin.command: sysctl --system
+      changed_when: true
